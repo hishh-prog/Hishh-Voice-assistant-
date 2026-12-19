@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="ml">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#0b0b0b" />
+  <title>HISHH Malayalam Voice Assistant</title>
+  <style>
+    :root{--wine:#7f011f;--sand:#f5ebd0;--gold:#d4af37;--bg:#090909;--panel:#141414;--muted:#aaa}
+    *{box-sizing:border-box}
+    body{margin:0;min-height:100vh;background:radial-gradient(ellipse at top,#2a0711 0%,#090909 48%);color:var(--sand);font-family:system-ui,-apple-system,"Noto Sans Malayalam",sans-serif;display:flex;flex-direction:column}
+    header{padding:20px 18px;border-bottom:1px solid #ffffff18;background:#090909bb;backdrop-filter:blur(12px);text-align:center}
+    .brand{font-size:12px;letter-spacing:4px;color:var(--gold);font-weight:800}
+    h1{font-size:clamp(22px,5vw,30px);margin:8px 0 4px}
+    .sub{color:#bcb4a3;font-size:13px}
+    main{width:min(760px,100%);margin:0 auto;padding:22px 16px 150px;flex:1}
+    .welcome{border:1px solid #d4af3740;background:linear-gradient(135deg,#1c1113,#111);border-radius:20px;padding:20px;margin:8px 0 18px}
+    .welcome strong{display:block;font-size:18px;margin-bottom:7px}
+    .welcome p{margin:0;color:#c7bdac;line-height:1.7;font-size:14px}
+    #chat{display:flex;flex-direction:column;gap:12px}
+    .msg{max-width:88%;padding:13px 15px;border-radius:17px;line-height:1.7;white-space:pre-wrap;overflow-wrap:anywhere;font-size:15px}
+    .user{align-self:flex-end;background:var(--wine);border-bottom-right-radius:5px;color:white}
+    .bot{align-self:flex-start;background:#1b1b1b;border:1px solid #d4af3750;border-bottom-left-radius:5px}
+    .who{display:block;font-size:10px;letter-spacing:1px;opacity:.65;margin-bottom:4px}
+    .composer{position:fixed;bottom:0;left:0;right:0;padding:14px 16px 20px;background:linear-gradient(transparent,#090909 18%);z-index:2}
+    .controls{width:min(760px,100%);margin:auto;display:flex;gap:10px;align-items:center;background:#171717;border:1px solid #ffffff20;border-radius:22px;padding:9px}
+    #textInput{min-width:0;flex:1;background:transparent;border:0;outline:0;color:var(--sand);font:inherit;padding:10px;font-size:14px}
+    button{border:0;cursor:pointer;font:inherit}
+    #send{background:#292929;color:var(--sand);border:1px solid #ffffff20;border-radius:14px;padding:12px 15px}
+    #mic{width:58px;height:58px;flex:0 0 58px;border-radius:18px;background:var(--gold);color:#160e00;font-size:25px;box-shadow:0 5px 25px #d4af3733}
+    #mic.listening{background:#e53935;color:white;animation:pulse 1s infinite}
+    #mic:disabled{opacity:.45;cursor:not-allowed}
+    #status{text-align:center;color:#bcb4a3;font-size:12px;margin-top:9px;min-height:18px}
+    .tools{display:flex;justify-content:center;gap:8px;margin-top:8px}
+    .small{background:transparent;color:#bcb4a3;border:1px solid #ffffff20;border-radius:20px;padding:6px 11px;font-size:11px}
+    @keyframes pulse{50%{transform:scale(1.07);box-shadow:0 0 0 9px #e5393522}}
+    @media(min-width:700px){main{padding-top:32px}.composer{padding-bottom:26px}}
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">HISHH CREATIVE STUDIO</div>
+    <h1>മലയാളം വോയിസ് അസിസ്റ്റന്റ്</h1>
+    <div class="sub">സംസാരിക്കൂ. ചോദിക്കൂ. മറുപടി കേൾക്കൂ.</div>
+  </header>
+  <main>
+    <section class="welcome">
+      <strong>ഹായ്! എങ്ങനെ സഹായിക്കട്ടെ?</strong>
+      <p>മൈക്ക് അമർത്തി മലയാളത്തിൽ സംസാരിക്കാം. അല്ലെങ്കിൽ താഴെയുള്ള ബോക്സിൽ ടൈപ്പ് ചെയ്ത് അയക്കാം.</p>
+    </section>
+    <section id="chat" aria-live="polite"></section>
+  </main>
+  <section class="composer">
+    <div class="controls">
+      <button id="mic" aria-label="മൈക്ക്" title="സംസാരിക്കാൻ അമർത്തുക">🎙</button>
+      <input id="textInput" type="text" placeholder="മലയാളത്തിൽ ചോദിക്കൂ..." autocomplete="off" />
+      <button id="send">അയക്കുക</button>
+    </div>
+    <div id="status">സംസാരിക്കാൻ മൈക്കിൽ ടാപ്പ് ചെയ്യൂ</div>
+    <div class="tools">
+      <button class="small" id="stop">ശബ്ദം നിർത്തുക</button>
+      <button class="small" id="clear">ചാറ്റ് ക്ലിയർ ചെയ്യുക</button>
+    </div>
+  </section>
+<script>
+const chat = document.getElementById('chat');
+const micBtn = document.getElementById('mic');
+const statusEl = document.getElementById('status');
+const input = document.getElementById('textInput');
+const sendBtn = document.getElementById('send');
+const API_URL = '/api/chat';
+let history = [];
+let busy = false;
+
+function addMessage(message, who){
+  const div = document.createElement('div');
+  div.className = 'msg ' + who;
+  const label = document.createElement('span');
+  label.className = 'who';
+  label.textContent = who === 'user' ? 'നിങ്ങൾ' : 'HISHH AI';
+  const content = document.createElement('span');
+  content.textContent = message;
+  div.append(label, content);
+  chat.appendChild(div);
+  div.scrollIntoView({behavior:'smooth',block:'end'});
+}
+function speak(message){
+  if(!('speechSynthesis' in window)) return;
+  speechSynthesis.cancel();
+  const utter = new SpeechSynthesisUtterance(message);
+  utter.lang = 'ml-IN';
+  utter.rate = 0.95;
+  const voice = speechSynthesis.getVoices().find(v => v.lang.toLowerCase().startsWith('ml'));
+  if(voice) utter.voice = voice;
+  speechSynthesis.speak(utter);
+}
+async function askAI(message){
+  if(busy) return;
+  busy = true;
+  history.push({role:'user',content:message});
+  statusEl.textContent = 'ആലോചിക്കുന്നു...';
+  sendBtn.disabled = true;
+  try{
+    const response = await fetch(API_URL,{
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({messages:history})
+    });
+    const data = await response.json();
+    if(!response.ok) throw new Error(data.error || 'Request failed');
+    const reply = data.reply || 'ക്ഷമിക്കണം, ഉത്തരം ലഭിച്ചില്ല.';
+    history.push({role:'assistant',content:reply});
+    addMessage(reply,'bot');
+    speak(reply);
+    statusEl.textContent = 'സംസാരിക്കാൻ മൈക്കിൽ ടാപ്പ് ചെയ്യൂ';
+  }catch(error){
+    addMessage('കണക്ഷൻ പ്രശ്നം. API key, backend എന്നിവ പരിശോധിച്ച് വീണ്ടും ശ്രമിക്കൂ.','bot');
+    statusEl.textContent = 'പിശക്: ' + error.message;
+  }finally{
+    busy = false;
+    sendBtn.disabled = false;
+  }
+}
+function submitText(){
+  const message = input.value.trim();
+  if(!message || busy) return;
+  input.value = '';
+  addMessage(message,'user');
+  askAI(message);
+}
+sendBtn.addEventListener('click',submitText);
+input.addEventListener('keydown',e=>{if(e.key==='Enter') submitText();});
+document.getElementById('stop').addEventListener('click',()=>speechSynthesis.cancel());
+document.getElementById('clear').addEventListener('click',()=>{
+  history=[]; chat.replaceChildren(); speechSynthesis.cancel();
+  statusEl.textContent='ചാറ്റ് ക്ലിയർ ചെയ്തു.';
+});
+
+const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+if(!SpeechRecognition){
+  statusEl.textContent='വോയിസ് ഇൻപുട്ടിന് Chrome ഉപയോഗിക്കൂ. ടൈപ്പ് ചെയ്ത് ചോദിക്കാം.';
+  micBtn.disabled=true;
+}else{
+  const recognition = new SpeechRecognition();
+  recognition.lang='ml-IN';
+  recognition.interimResults=false;
+  recognition.maxAlternatives=1;
+  micBtn.addEventListener('click',()=>{
+    if(busy) return;
+    speechSynthesis.cancel();
+    try{recognition.start();}catch(e){statusEl.textContent='മൈക്ക് വീണ്ടും അമർത്തൂ.';}
+  });
+  recognition.onstart=()=>{
+    micBtn.classList.add('listening');
+    statusEl.textContent='കേൾക്കുന്നു... സംസാരിക്കൂ';
+  };
+  recognition.onend=()=>micBtn.classList.remove('listening');
+  recognition.onerror=e=>{
+    micBtn.classList.remove('listening');
+    statusEl.textContent='മൈക്ക് പിശക്: '+e.error;
+  };
+  recognition.onresult=e=>{
+    const transcript=e.results[0][0].transcript;
+    addMessage(transcript,'user');
+    askAI(transcript);
+  };
+}
+if('speechSynthesis' in window) speechSynthesis.onvoiceschanged=()=>speechSynthesis.getVoices();
+</script>
+</body>
+</html>
